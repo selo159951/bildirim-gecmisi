@@ -33,7 +33,7 @@ mkdir -p "$SITE"
 cp "$APK" "$SITE/$AD_APK"
 SHA=$(sha256sum "$SITE/$AD_APK" | cut -d' ' -f1)
 BOYUT=$(stat -c %s "$SITE/$AD_APK")
-PY="$KOK/../.venv/Scripts/python.exe"
+PY=python
 "$PY" -I -c 'import json,sys; k,a,u,s,b,n,t=sys.argv[1:]; print(json.dumps({"versionCode":int(k),"versionName":a,"apk":u,"sha256":s,"boyut":int(b),"notlar":n.replace("\\n","\n"),"tarih":t},ensure_ascii=False,indent=1))' \
   "$KOD" "$AD" "$ADRES/$AD_APK" "$SHA" "$BOYUT" "$NOTLAR" "$(date +%F)" > "$SITE/surum.json"
 echo "Hazır: $SITE/$AD_APK ($BOYUT bayt, $SHA)"
