@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>Bildirim Geçmişi — İndir</title>
+<style>
+:root{--bg:#f6f8f8;--card:#fff;--fg:#10201e;--mut:#4a5d5a;--line:#d6e0de;--acc:#0f766e;--accbg:#14b8a6;--onacc:#04201d}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1514;--card:#142120;--fg:#e8f2f0;--mut:#9db3af;--line:#25403d;--acc:#2dd4bf;--accbg:#14b8a6;--onacc:#031210}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:24px 16px 48px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+header svg{width:56px;height:56px;flex:none;color:var(--accbg)}
+h1{font-size:1.6rem;line-height:1.2;margin:0}
+h2{font-size:1.15rem;margin:0 0 8px;color:var(--acc)}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:16px}
+p{margin:0 0 8px}
+ol,ul{margin:0;padding-left:1.3rem}
+li{margin:6px 0}
+.sub{color:var(--mut);margin:0}
+.btn{display:block;text-align:center;background:var(--accbg);color:var(--onacc);font-weight:700;font-size:1.15rem;text-decoration:none;padding:18px 16px;min-height:56px;border-radius:14px}
+.btn:hover,.btn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn[aria-disabled=true]{opacity:.6;pointer-events:none}
+#err{color:#b45309;margin-top:10px}
+@media (prefers-color-scheme:dark){#err{color:#fbbf24}}
+#err:empty{display:none}
+#meta{margin-top:10px;color:var(--mut);font-size:.95rem}
+#notes{margin-top:8px}
+details{margin-top:12px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--acc);font-weight:600}
+code{display:block;font:.8rem/1.5 ui-monospace,Consolas,monospace;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+.tip{border-left:4px solid var(--accbg)}
+footer{margin-top:24px;text-align:center;color:var(--mut);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<header>
+<svg viewBox="0 0 64 64" role="img" aria-label="Zil simgesi"><rect width="64" height="64" rx="14" fill="currentColor"/><path d="M32 12c-8 0-13 6-13 14v8l-4 6v2h34v-2l-4-6v-8c0-8-5-14-13-14z" fill="#04201d"/><path d="M27 48a5 5 0 0 0 10 0z" fill="#04201d"/></svg>
+<div><h1>Bildirim Geçmişi</h1><p class="sub">Android için özel uygulama</p></div>
+</header>
+
+<section aria-live="polite">
+<a id="dl" class="btn" href="#" aria-disabled="true">Sürüm bilgisi yükleniyor…</a>
+<div id="err"></div>
+<div id="meta"></div>
+<ul id="notes"></ul>
+<details id="hashbox" hidden><summary>SHA-256 doğrulama kodu</summary><code id="sha"></code></details>
+</section>
+
+<section>
+<h2>Nedir?</h2>
+<p>Bildirim Geçmişi, telefonuna gelen bildirimleri cihazda saklar, sohbetlere ayırır ve aramana, filtrelemene izin verir.</p>
+<p>Uygulama internete yalnızca güncelleme denetimi için çıkar. Verilerin telefondan dışarı çıkmaz.</p>
+</section>
+
+<section>
+<h2>Kurulum</h2>
+<ol>
+<li>APK dosyasını yukarıdaki düğmeyle indir.</li>
+<li>İstenirse tarayıcın için “bilinmeyen uygulamaları yükle” iznini ver.</li>
+<li>İndirilen dosyaya dokunup uygulamayı kur.</li>
+<li>Uygulamayı aç ve bildirim erişimini etkinleştir.</li>
+<li>Eski yedeğin varsa Ayarlar &gt; Yedeği içe aktar yolundan .nhl dosyanı seç.</li>
+</ol>
+</section>
+
+<section>
+<h2>Güncellemeler</h2>
+<p>Uygulama yeni sürümü kendisi denetler ve varsa bir bildirim gösterir. “Güncelle”ye bastığında dosyayı indirir, doğrular ve kurar. Android kurulum için senden onay ister.</p>
+</section>
+
+<section class="tip">
+<h2>Realme / Oppo pil ayarı</h2>
+<p>Bildirimlerin kaçmaması için Ayarlar &gt; Pil bölümünden Bildirim Geçmişi uygulamasını kısıtlama dışı bırak.</p>
+</section>
+
+<footer>© Selim Oğuz</footer>
+</main>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  fetch('surum.json?t='+Date.now(),{cache:'no-store'})
+    .then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})
+    .then(function(s){
+      if(String(s.apk).indexOf('https://selimoguz.com.tr/notification/')!==0)throw new Error('adres');
+      var mb=(s.boyut/1048576).toFixed(1).replace('.',',');
+      var a=$('dl');
+      a.textContent='İndir (sürüm '+s.versionName+', '+mb+' MB)';
+      a.href=s.apk;
+      a.removeAttribute('aria-disabled');
+      $('meta').textContent='Yayın tarihi: '+s.tarih;
+      String(s.notlar||'').split('\n').forEach(function(t){
+        if(!t.trim())return;
+        var li=document.createElement('li');li.textContent=t;$('notes').appendChild(li);
+      });
+      $('sha').textContent=s.sha256;
+      $('hashbox').hidden=false;
+    })
+    .catch(function(){
+      $('dl').textContent='İndirme bağlantısı şu an alınamadı';
+      $('err').textContent='Sürüm bilgisi yüklenemedi. Bağlantını kontrol edip sayfayı yenile; birazdan tekrar deneyebilirsin.';
+    });
+})();
+</script>
+</body>
+</html>
