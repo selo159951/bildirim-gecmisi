@@ -10,6 +10,8 @@ yalnızca güncelleme denetimi içindir.
 - **Otomatik güncelleme:** `https://selimoguz.com.tr/notification/surum.json`; APK SHA-256 ve boyutla doğrulanır.
 - **Pil:** olay tabanlı dinleyici; sürekli güncellenen (müzik, navigasyon, indirme) bildirimler yazılmaz.
 
+<img src="docs/ekran-ana.jpg" width="300" alt="Ana ekran: uygulamalar, son bildirim zamanı ve bildirim sayısı (mesaj önizlemeleri bulanıklaştırıldı)">
+
 ## Derleme
 
 ```bash
