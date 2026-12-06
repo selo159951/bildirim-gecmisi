@@ -209,6 +209,30 @@ class Veritabani private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "bild
         readableDatabase.rawQuery("SELECT COUNT(*) FROM bildirim WHERE zaman >= ?", arrayOf(bas.toString())).use { it.moveToFirst(); it.getInt(0) }
 
     fun uygulamayiSil(paket: String) { writableDatabase.delete("bildirim", "paket = ?", arrayOf(paket)); degisti() }
+
+    /** Toplu işlem: her öğe için [sql]'i tek işlemde çalıştırır. */
+    private fun <T> toplu(ogeler: Collection<T>, sql: String, arg: (T) -> List<Any>) {
+        if (ogeler.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val st = db.compileStatement(sql)
+            for (o in ogeler) {
+                st.clearBindings()
+                arg(o).forEachIndexed { i, a -> if (a is Long) st.bindLong(i + 1, a) else st.bindString(i + 1, a.toString()) }
+                st.executeUpdateDelete()
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        degisti()
+    }
+
+    fun sil(idler: Collection<Long>) = toplu(idler, "DELETE FROM bildirim WHERE id = ?") { listOf(it) }
+    fun favoriDegistir(idler: Collection<Long>, favori: Boolean) =
+        toplu(idler, "UPDATE bildirim SET favori = ${if (favori) 1 else 0} WHERE id = ?") { listOf(it) }
+    fun sohbetleriSil(sohbetler: Collection<Pair<String, String>>) =
+        toplu(sohbetler, "DELETE FROM bildirim WHERE paket = ? AND baslik = ?") { listOf(it.first, it.second) }
+    fun uygulamalariSil(paketler: Collection<String>) = toplu(paketler, "DELETE FROM bildirim WHERE paket = ?") { listOf(it) }
     fun hepsiniSil() { writableDatabase.delete("bildirim", null, null); degisti() }
 
     fun karaliste(): Set<String> =

@@ -1,9 +1,9 @@
 {
- "versionCode": 3,
- "versionName": "1.2",
- "apk": "https://selimoguz.com.tr/notification/BildirimGecmisi-1.2.apk",
- "sha256": "2a07b6f8009bfc427493a56740ae78dfa9a11427f5e4691bb6e943e9bd1edff9",
- "boyut": 1928331,
- "notlar": "Aramada aynı kişinin mesajları tek satırda toplanır",
- "tarih": "2026-12-05"
+ "versionCode": 4,
+ "versionName": "1.3",
+ "apk": "https://selimoguz.com.tr/notification/BildirimGecmisi-1.3.apk",
+ "sha256": "0052fe6c82665fdf9aafdd9dfa430336c058cb379e0ed57e62a209f5d7c6995b",
+ "boyut": 1944715,
+ "notlar": "Toplu seçim ve silme (uzun bas), uygulamayı başa sabitleme, uygulamayı toptan silme",
+ "tarih": "2026-12-06"
 }

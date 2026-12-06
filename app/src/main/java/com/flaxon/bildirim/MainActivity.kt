@@ -139,6 +139,9 @@ object Ayar {
     private fun p(c: Context) = c.getSharedPreferences("ayarlar", Context.MODE_PRIVATE)
     fun kilit(c: Context) = p(c).getBoolean("kilit", false)
     fun kilitAyarla(c: Context, v: Boolean) = p(c).edit().putBoolean("kilit", v).apply()
+    /** Ana listede başa sabitlenen uygulamalar. */
+    fun sabitler(c: Context): Set<String> = p(c).getStringSet("sabit", null)?.toSet() ?: emptySet()
+    fun sabitlerAyarla(c: Context, s: Set<String>) = p(c).edit().putStringSet("sabit", s).apply()
 }
 
 // ---------- yardımcılar ----------
@@ -212,6 +215,33 @@ fun <T> veri(vararg anahtar: Any?, baslangic: T, yukle: (Veritabani) -> T): T {
 
 private fun CoroutineScope.io(is_: () -> Unit) = launch(Dispatchers.IO) { is_() }
 
+/** Toplu seçim modundaki üst çubuk. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SecimCubugu(adet: Int, kapat: () -> Unit, hepsiniSec: () -> Unit, eylemler: @Composable RowScope.() -> Unit) {
+    BackHandler(onBack = kapat)
+    TopAppBar(title = { Text("$adet seçili") },
+        navigationIcon = { IconButton(kapat) { Icon(Icons.Default.Close, "Seçimi kapat") } },
+        actions = { IconButton(hepsiniSec) { Icon(Icons.Default.SelectAll, "Tümünü seç") }; eylemler() },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.secondaryContainer))
+}
+
+@Composable
+fun secimRengi(secili: Boolean) =
+    ListItemDefaults.colors(containerColor = if (secili) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface)
+
+@Composable
+fun SilOnayi(baslik: String, metin: String, kapat: () -> Unit, sil: () -> Unit) =
+    AlertDialog(onDismissRequest = kapat, title = { Text(baslik) }, text = { Text(metin) },
+        confirmButton = { TextButton({ sil(); kapat() }) { Text("Sil", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(kapat) { Text("Vazgeç") } })
+
+/** Seçim varken dokunma seçimi değiştirir, yoksa [ac]'ı çalıştırır; uzun basma seçimi başlatır. */
+@OptIn(ExperimentalFoundationApi::class)
+fun <T> Modifier.secilebilir(oge: T, secim: Set<T>, degis: (Set<T>) -> Unit, ac: () -> Unit) = combinedClickable(
+    onClick = { if (secim.isEmpty()) ac() else degis(if (oge in secim) secim - oge else secim + oge) },
+    onLongClick = { degis(if (oge in secim) secim - oge else secim + oge) })
+
 // ---------- ekranlar ----------
 
 @Composable
@@ -265,9 +295,23 @@ fun AnaEkran(git: (Ekran) -> Unit) {
     val bugun = veri(baslangic = 0) { it.sayi(gunBasi(System.currentTimeMillis())) }
     var erisim by remember { mutableStateOf(ctx.erisimVar()) }
     LaunchedEffect(Veritabani.surum.collectAsState().value) { erisim = ctx.erisimVar() }
+    var sabit by remember { mutableStateOf(Ayar.sabitler(ctx)) }
+    var secim by remember { mutableStateOf(emptySet<String>()) }
+    var silOnay by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // Sabitlenenler başta; kendi içlerinde yine en yeni bildirime göre (kararlı sıralama).
+    val sirali = remember(uygulamalar, sabit) { uygulamalar.sortedByDescending { it.paket in sabit } }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Bildirim Geçmişi") }, actions = {
+        if (secim.isNotEmpty()) SecimCubugu(secim.size, { secim = emptySet() }, { secim = uygulamalar.map { it.paket }.toSet() }) {
+            val hepsiSabit = secim.all { it in sabit }
+            IconButton({
+                sabit = if (hepsiSabit) sabit - secim else sabit + secim
+                Ayar.sabitlerAyarla(ctx, sabit); secim = emptySet()
+            }) { Icon(Icons.Default.PushPin, if (hepsiSabit) "Sabitlemeyi kaldır" else "Başa sabitle") }
+            IconButton({ silOnay = true }) { Icon(Icons.Default.Delete, "Uygulamaları sil") }
+        }
+        else TopAppBar(title = { Text("Bildirim Geçmişi") }, actions = {
             IconButton({ git(Ekran.Arama) }) { Icon(Icons.Default.Search, "Ara") }
             IconButton({ git(Ekran.Favoriler) }) { Icon(Icons.Default.Star, "Favoriler") }
             IconButton({ git(Ekran.Ayarlar) }) { Icon(Icons.Default.Settings, "Ayarlar") }
@@ -291,21 +335,35 @@ fun AnaEkran(git: (Ekran) -> Unit) {
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary)
             }
-            items(uygulamalar, key = { it.paket }) { u ->
+            items(sirali, key = { it.paket }) { u ->
                 ListItem(
-                    modifier = Modifier.clickable { git(Ekran.Uygulama(u.paket)) },
-                    leadingContent = { UygulamaIkonu(u.paket) },
+                    modifier = Modifier.secilebilir(u.paket, secim, { secim = it }) { git(Ekran.Uygulama(u.paket)) },
+                    colors = secimRengi(u.paket in secim),
+                    leadingContent = { if (u.paket in secim) Icon(Icons.Default.CheckCircle, "Seçili", Modifier.size(40.dp)) else UygulamaIkonu(u.paket) },
                     headlineContent = { Text(ctx.etiket(u.paket), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(Metin.duz(u.sonMetin), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     trailingContent = {
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(zamanYazi(u.sonZaman), style = MaterialTheme.typography.labelSmall)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (u.paket in sabit) Icon(Icons.Default.PushPin, "Sabitlendi", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                Text(zamanYazi(u.sonZaman), style = MaterialTheme.typography.labelSmall)
+                            }
                             Badge { Text(u.adet.toString()) }
                         }
                     },
                 )
                 HorizontalDivider()
             }
+        }
+    }
+    if (silOnay) {
+        val adet = uygulamalar.filter { it.paket in secim }.sumOf { it.adet }
+        SilOnayi("${secim.size} uygulama silinsin mi?",
+            "${secim.joinToString { ctx.etiket(it) }} uygulamalarının tüm kayıtları ($adet bildirim) silinecek. Geri alınamaz.",
+            { silOnay = false }) {
+            val sil = secim
+            scope.io { Veritabani.al(ctx).uygulamalariSil(sil) }
+            sabit = sabit - sil; Ayar.sabitlerAyarla(ctx, sabit); secim = emptySet()
         }
     }
 }
@@ -326,10 +384,15 @@ fun SohbetListesi(paket: String, git: (Ekran) -> Unit, geri: () -> Unit) {
     val sohbetler = veri(paket, arama, baslangic = emptyList<Sohbet>()) { it.sohbetler(paket, arama) }
     val engelli = veri(paket, baslangic = false) { paket in it.karaliste() }
     var silOnay by remember { mutableStateOf(false) }
+    var secim by remember { mutableStateOf(emptySet<String>()) }
+    var secimSil by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     Scaffold(topBar = {
-        TopAppBar(
+        if (secim.isNotEmpty()) SecimCubugu(secim.size, { secim = emptySet() }, { secim = sohbetler.map { it.baslik }.toSet() }) {
+            IconButton({ secimSil = true }) { Icon(Icons.Default.Delete, "Seçilen sohbetleri sil") }
+        }
+        else TopAppBar(
             title = { Text(ctx.etiket(paket), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(geri) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Geri") } },
             actions = {
@@ -349,8 +412,11 @@ fun SohbetListesi(paket: String, git: (Ekran) -> Unit, geri: () -> Unit) {
             LazyColumn {
                 items(sohbetler, key = { it.baslik }) { s ->
                     ListItem(
-                        modifier = Modifier.clickable { git(Ekran.Sohbet(paket, s.baslik)) },
-                        leadingContent = { Avatar(s.baslik.ifBlank { "?" }) },
+                        modifier = Modifier.secilebilir(s.baslik, secim, { secim = it }) { git(Ekran.Sohbet(paket, s.baslik)) },
+                        colors = secimRengi(s.baslik in secim),
+                        leadingContent = {
+                            if (s.baslik in secim) Icon(Icons.Default.CheckCircle, "Seçili", Modifier.size(44.dp)) else Avatar(s.baslik.ifBlank { "?" })
+                        },
                         headlineContent = { Text(s.baslik.ifBlank { "(başlıksız)" }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold) },
                         supportingContent = { Text(Metin.duz(s.sonMetin), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         trailingContent = {
@@ -369,6 +435,13 @@ fun SohbetListesi(paket: String, git: (Ekran) -> Unit, geri: () -> Unit) {
         text = { Text("${ctx.etiket(paket)} uygulamasının tüm kayıtları silinecek. Geri alınamaz.") },
         confirmButton = { TextButton({ scope.io { db.uygulamayiSil(paket) }; silOnay = false; geri() }) { Text("Sil") } },
         dismissButton = { TextButton({ silOnay = false }) { Text("Vazgeç") } })
+    if (secimSil) {
+        val adet = sohbetler.filter { it.baslik in secim }.sumOf { it.adet }
+        SilOnayi("${secim.size} sohbet silinsin mi?", "Seçilen sohbetlerdeki $adet bildirim silinecek. Geri alınamaz.", { secimSil = false }) {
+            val sil = secim.map { paket to it }
+            scope.io { db.sohbetleriSil(sil) }; secim = emptySet()
+        }
+    }
 }
 
 /** Bir sohbetin mesajları, balonlar halinde; en yeni altta. */
@@ -384,10 +457,24 @@ fun SohbetEkrani(paket: String, baslik: String, geri: () -> Unit) {
     }
     var secili by remember { mutableStateOf<Bildirim?>(null) }
     var silOnay by remember { mutableStateOf(false) }
+    var secim by remember { mutableStateOf(emptySet<Long>()) }
+    var secimSil by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val secilenler = mesajlar.filter { it.id in secim }
 
     Scaffold(topBar = {
-        TopAppBar(
+        if (secim.isNotEmpty()) SecimCubugu(secim.size, { secim = emptySet() }, { secim = mesajlar.map { it.id }.toSet() }) {
+            val hepsiFavori = secilenler.all { it.favori }
+            IconButton({ val ids = secim; scope.io { db.favoriDegistir(ids, !hepsiFavori) }; secim = emptySet() }) {
+                Icon(if (hepsiFavori) Icons.Outlined.StarBorder else Icons.Default.Star, if (hepsiFavori) "Favoriden çıkar" else "Favorilere ekle")
+            }
+            IconButton({
+                ctx.kopyala(secilenler.sortedBy { it.zaman }.joinToString("\n") { "[${tamTarih.format(Date(it.zaman))}] ${Metin.duz(it.metin)}" })
+                secim = emptySet()
+            }) { Icon(Icons.Default.ContentCopy, "Kopyala") }
+            IconButton({ secimSil = true }) { Icon(Icons.Default.Delete, "Seçilenleri sil") }
+        }
+        else TopAppBar(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Avatar(baslik.ifBlank { "?" }, 36)
@@ -408,7 +495,7 @@ fun SohbetEkrani(paket: String, baslik: String, geri: () -> Unit) {
             if (aramaAcik) AramaKutusu(arama, { arama = it }, "Bu sohbette ara")
             LazyColumn(Modifier.fillMaxSize(), reverseLayout = true, contentPadding = PaddingValues(8.dp)) {
                 itemsIndexed(mesajlar, key = { _, b -> b.id }) { i, b ->
-                    Balon(b, Modifier.combinedClickable(onClick = { secili = b }, onLongClick = { secili = b }))
+                    Balon(b, b.id in secim, Modifier.secilebilir(b.id, secim, { secim = it }) { secili = b })
                     // reverseLayout: sonra eklenen öğe üstte görünür → gün ayracı o günün ilk mesajının üstüne
                     val sonraki = mesajlar.getOrNull(i + 1)
                     if (sonraki == null || gunBasi(sonraki.zaman) != gunBasi(b.zaman)) GunAyraci(gunYazi(b.zaman))
@@ -437,6 +524,9 @@ fun SohbetEkrani(paket: String, baslik: String, geri: () -> Unit) {
         text = { Text("\"$baslik\" sohbetindeki tüm bildirimler silinecek. Geri alınamaz.") },
         confirmButton = { TextButton({ scope.io { db.sohbetiSil(paket, baslik) }; silOnay = false; geri() }) { Text("Sil") } },
         dismissButton = { TextButton({ silOnay = false }) { Text("Vazgeç") } })
+    if (secimSil) SilOnayi("${secim.size} bildirim silinsin mi?", "Seçilen bildirimler silinecek. Geri alınamaz.", { secimSil = false }) {
+        val ids = secim; scope.io { db.sil(ids) }; secim = emptySet()
+    }
 }
 
 @Composable
@@ -448,9 +538,11 @@ private fun GunAyraci(yazi: String) =
     }
 
 @Composable
-private fun Balon(b: Bildirim, modifier: Modifier) {
+private fun Balon(b: Bildirim, secili: Boolean, modifier: Modifier) {
     val (gonderen, yazi) = Metin.ayristir(b.metin)
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+    Row(Modifier.fillMaxWidth().background(if (secili) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent)
+        .padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (secili) Icon(Icons.Default.CheckCircle, "Seçili", Modifier.padding(end = 6.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
         Surface(modifier.widthIn(max = 320.dp), shape = RoundedCornerShape(4.dp, 16.dp, 16.dp, 16.dp),
             color = MaterialTheme.colorScheme.secondaryContainer) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
